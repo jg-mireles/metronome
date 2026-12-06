@@ -26,6 +26,7 @@ export default function App() {
 
   const [playing, setPlaying] = useState(false);
   const [bpm, setBpm] = useState(120);
+  const [bpmDraft, setBpmDraft] = useState('120');
   const [beatsPerBar, setBeatsPerBar] = useState(4);
   const [subdivision, setSubdivision] = useState<Subdivision>(1);
   const [probability, setProbability] = useState(100);
@@ -41,6 +42,21 @@ export default function App() {
   const [addFifth, setAddFifth] = useState(false);
   const [droneVolume, setDroneVolume] = useState(0.35);
   const [droneMuted, setDroneMuted] = useState(false);
+
+  const updateBpm = (next: number) => {
+    const clamped = Math.min(300, Math.max(1, Math.round(next)));
+    setBpm(clamped);
+    setBpmDraft(String(clamped));
+  };
+
+  const commitBpmDraft = () => {
+    const parsed = Number(bpmDraft);
+    if (!Number.isFinite(parsed) || bpmDraft.trim() === '') {
+      setBpmDraft(String(bpm));
+      return;
+    }
+    updateBpm(parsed);
+  };
 
   useEffect(() => {
     const engine = new MetronomeEngine();
@@ -219,32 +235,71 @@ export default function App() {
           </div>
         )}
 
-        {/* BPM Readout & 1–300 Slider */}
+        {/* Direct-Editable BPM Readout & 1–300 Slider */}
         <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12 }}>
             <button
-              onClick={() => setBpm((b) => Math.max(1, b - 1))}
+              onClick={() => updateBpm(bpm - 1)}
               style={{ padding: '4px 10px', fontFamily: 'inherit', cursor: 'pointer', border: '1px solid var(--border-color)', background: 'var(--bg-well)', color: 'inherit' }}
             >
               -
             </button>
-            <span style={{ fontSize: 54, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
-              {bpm}
-            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="BPM"
+              value={bpmDraft}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const digitsOnly = e.target.value.replace(/[^0-9]/g, '').slice(0, 3);
+                setBpmDraft(digitsOnly);
+                const parsed = Number(digitsOnly);
+                if (digitsOnly !== '' && parsed >= 1 && parsed <= 300) {
+                  setBpm(parsed);
+                }
+              }}
+              onBlur={commitBpmDraft}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  commitBpmDraft();
+                  e.currentTarget.blur();
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  updateBpm(bpm + 1);
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  updateBpm(bpm - 1);
+                }
+              }}
+              style={{
+                width: 132,
+                textAlign: 'center',
+                fontSize: 52,
+                fontWeight: 700,
+                fontFamily: 'inherit',
+                fontVariantNumeric: 'tabular-nums',
+                lineHeight: 1,
+                color: 'var(--text-primary)',
+                background: 'var(--bg-well)',
+                border: '1px solid var(--border-color)',
+                borderRadius: 'var(--radius)',
+                padding: '2px 4px',
+              }}
+            />
             <button
-              onClick={() => setBpm((b) => Math.min(300, b + 1))}
+              onClick={() => updateBpm(bpm + 1)}
               style={{ padding: '4px 10px', fontFamily: 'inherit', cursor: 'pointer', border: '1px solid var(--border-color)', background: 'var(--bg-well)', color: 'inherit' }}
             >
               +
             </button>
           </div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', margin: '4px 0 8px' }}>BPM (1 – 300)</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', margin: '4px 0 8px' }}>CLICK NUMBER TO TYPE BPM (1 – 300)</div>
           <input
             type="range"
             min={1}
             max={300}
             value={bpm}
-            onChange={(e) => setBpm(Number(e.target.value))}
+            onChange={(e) => updateBpm(Number(e.target.value))}
             style={{ width: '100%', accentColor: 'var(--accent-main)' }}
           />
         </div>
