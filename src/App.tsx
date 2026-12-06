@@ -30,6 +30,7 @@ export default function App() {
   const [beatsPerBar, setBeatsPerBar] = useState(4);
   const [subdivision, setSubdivision] = useState<Subdivision>(1);
   const [probability, setProbability] = useState(100);
+  const [clickPackId, setClickPackId] = useState('rosewood');
 
   const [activeBeat, setActiveBeat] = useState(-1);
   const [activeClaveSlot, setActiveClaveSlot] = useState(-1);
@@ -40,7 +41,7 @@ export default function App() {
   const [dronePackId, setDronePackId] = useState('organ');
   const [a4, setA4] = useState(440);
   const [addFifth, setAddFifth] = useState(false);
-  const [droneVolume, setDroneVolume] = useState(0.35);
+  const [droneVolume, setDroneVolume] = useState(0.45);
   const [droneMuted, setDroneMuted] = useState(false);
 
   const updateBpm = (next: number) => {
@@ -92,6 +93,13 @@ export default function App() {
     return droneRef.current;
   };
 
+  const handleClickPackChange = (id: string) => {
+    setClickPackId(id);
+    if (engineRef.current && CLICK_PACKS[id]) {
+      engineRef.current.clickPack = CLICK_PACKS[id];
+    }
+  };
+
   const handleSelectTheme = (nextId: string) => {
     const nextTheme = THEMES[nextId];
     if (!nextTheme) return;
@@ -100,8 +108,8 @@ export default function App() {
     if (nextTheme.rhythmMode === 'clave' && ![2, 4, 8].includes(beatsPerBar)) {
       setBeatsPerBar(4);
     }
-    if (nextTheme.defaultClickPackId && CLICK_PACKS[nextTheme.defaultClickPackId] && engineRef.current) {
-      engineRef.current.clickPack = CLICK_PACKS[nextTheme.defaultClickPackId];
+    if (nextTheme.defaultClickPackId && CLICK_PACKS[nextTheme.defaultClickPackId]) {
+      handleClickPackChange(nextTheme.defaultClickPackId);
     }
     if (nextTheme.defaultDronePackId && DRONE_PACKS[nextTheme.defaultDronePackId]) {
       setDronePackId(nextTheme.defaultDronePackId);
@@ -304,8 +312,16 @@ export default function App() {
           />
         </div>
 
-        {/* Time Sig & Subdivision */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: '1rem', fontSize: 11 }}>
+        {/* Time Sig, Subdivision, and (in SEXY mode) Clave Voice */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: isClaveTheme ? '1fr 1fr 1fr' : '1fr 1fr',
+            gap: 8,
+            marginBottom: '1rem',
+            fontSize: 11,
+          }}
+        >
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ color: 'var(--text-muted)' }}>TIME SIG</span>
             <select
@@ -338,6 +354,21 @@ export default function App() {
               <option value={4}>1/16 (4x)</option>
             </select>
           </label>
+
+          {isClaveTheme && (
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ color: 'var(--text-muted)' }}>CLAVE SOUND</span>
+              <select
+                value={clickPackId}
+                onChange={(e) => handleClickPackChange(e.target.value)}
+                style={{ padding: '6px', fontFamily: 'inherit', background: 'var(--bg-well)', color: 'inherit', border: '1px solid var(--border-color)' }}
+              >
+                {Object.values(CLICK_PACKS).map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         {/* Beat Randomizer Probability */}
