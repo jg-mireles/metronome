@@ -3,7 +3,7 @@ import { ThemeConfig } from './themeTypes';
 export const THEMES: Record<string, ThemeConfig> = {
   rams: {
     id: 'rams',
-    label: 'RAMS',
+    label: 'I',
     cssSkinAttr: 'rams',
     brandTitle: 'PULSE // LAB',
     rhythmMode: 'standard',
@@ -12,7 +12,7 @@ export const THEMES: Record<string, ThemeConfig> = {
   },
   eurorack: {
     id: 'eurorack',
-    label: 'EURO',
+    label: 'II',
     cssSkinAttr: 'eurorack',
     brandTitle: 'PULSE // MODULAR',
     rhythmMode: 'standard',
@@ -21,12 +21,21 @@ export const THEMES: Record<string, ThemeConfig> = {
   },
   swiss: {
     id: 'swiss',
-    label: 'SWISS',
+    label: 'III',
     cssSkinAttr: 'swiss',
     brandTitle: '01 // METRONOME',
     rhythmMode: 'standard',
     startLabel: 'START',
     stopLabel: 'STOP',
+  },
+  winamp: {
+    id: 'winamp',
+    label: 'IV',
+    cssSkinAttr: 'winamp',
+    brandTitle: 'PULSEAMP 2.91',
+    rhythmMode: 'standard',
+    startLabel: 'PLAY [>]',
+    stopLabel: 'STOP [■]',
   },
   sexy: {
     id: 'sexy',
@@ -36,15 +45,6 @@ export const THEMES: Record<string, ThemeConfig> = {
     rhythmMode: 'clave',
     startLabel: 'GROOVE',
     stopLabel: 'STOP',
-  },
-  winamp: {
-    id: 'winamp',
-    label: 'WINAMP',
-    cssSkinAttr: 'winamp',
-    brandTitle: 'PULSEAMP 2.91',
-    rhythmMode: 'standard',
-    startLabel: 'PLAY [>]',
-    stopLabel: 'STOP [■]',
   },
 
   // --- FUTURE DROP-IN: METROGNOME ---
