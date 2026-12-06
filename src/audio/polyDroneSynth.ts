@@ -14,14 +14,14 @@ export class PolyDroneSynth {
   private pack: DroneVoicePack = TonewheelOrganPack;
 
   public a4 = 440;
-  public volume = 0.35;
+  public volume = 0.45;
   public muted = false;
   public addFifth = false;
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx;
     this.masterGain = ctx.createGain();
-    this.masterGain.gain.value = this.volume;
+    this.masterGain.gain.setValueAtTime(this.volume, ctx.currentTime);
     this.masterGain.connect(ctx.destination);
   }
 
@@ -34,6 +34,10 @@ export class PolyDroneSynth {
   }
 
   public toggleNote(midi: number): number[] {
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+
     if (this.voices.has(midi)) {
       const slot = this.voices.get(midi)!;
       slot.root.stop();
@@ -107,6 +111,7 @@ export class PolyDroneSynth {
     }
     const fifthFactor = this.addFifth ? 0.78 : 1;
     const scaled = (this.volume * fifthFactor) / Math.sqrt(this.voices.size);
-    this.masterGain.gain.setTargetAtTime(scaled, this.ctx.currentTime, 0.04);
+    this.masterGain.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.masterGain.gain.setTargetAtTime(scaled, this.ctx.currentTime, 0.03);
   }
 }
