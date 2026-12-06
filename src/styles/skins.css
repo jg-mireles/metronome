@@ -1,0 +1,88 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+}
+
+:root, [data-skin="rams"] {
+  --bg-surface: #f4f3ef;
+  --bg-panel: #eae8e1;
+  --bg-well: #dfddd4;
+  --border-color: #1c1c1c;
+  --text-primary: #141414;
+  --text-muted: #6e6d68;
+  --accent-main: #ff4d00;
+  --accent-contrast: #ffffff;
+  --accent-glow: none;
+  --key-white: #ffffff;
+  --key-black: #1c1c1c;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 4px;
+}
+
+[data-skin="eurorack"] {
+  --bg-surface: #0e0f12;
+  --bg-panel: #17191f;
+  --bg-well: #101216;
+  --border-color: #2f3440;
+  --text-primary: #e8ecf2;
+  --text-muted: #7c8496;
+  --accent-main: #00f0ff;
+  --accent-contrast: #081014;
+  --accent-glow: 0 0 12px rgba(0, 240, 255, 0.5);
+  --key-white: #222630;
+  --key-black: #090a0d;
+  --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 6px;
+}
+
+[data-skin="swiss"] {
+  --bg-surface: #ffffff;
+  --bg-panel: #fafafa;
+  --bg-well: #f0f0f0;
+  --border-color: #111111;
+  --text-primary: #000000;
+  --text-muted: #767676;
+  --accent-main: #e60012;
+  --accent-contrast: #ffffff;
+  --accent-glow: none;
+  --key-white: #ffffff;
+  --key-black: #111111;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 0px;
+}
+
+[data-skin="sexy"] {
+  --bg-surface: radial-gradient(circle at 75% 28%, #471c2e 0%, #240d17 45%, #0f0509 100%);
+  --bg-panel: rgba(36, 19, 27, 0.86);
+  --bg-well: rgba(20, 9, 14, 0.92);
+  --border-color: #783752;
+  --text-primary: #fceef3;
+  --text-muted: #c993a8;
+  --accent-main: #ff2a6d;
+  --accent-contrast: #ffffff;
+  --accent-glow: 0 0 14px rgba(255, 42, 109, 0.55);
+  --key-white: #2e1822;
+  --key-black: #0f060a;
+  --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 6px;
+}
+
+[data-skin="winamp"] {
+  --bg-surface: #008080;
+  --bg-panel: #29293d;
+  --bg-well: #090a0f;
+  --border-color: #6b6b8a;
+  --text-primary: #00ff41;
+  --text-muted: #a6a6c2;
+  --accent-main: #00ff41;
+  --accent-contrast: #090a0f;
+  --accent-glow: 0 0 8px rgba(0, 255, 65, 0.45);
+  --key-white: #d4d0c8;
+  --key-black: #181824;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 2px;
+}
