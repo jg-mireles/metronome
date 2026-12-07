@@ -3,30 +3,80 @@ import { DefaultClickPack } from '../packs/defaultClickPack';
 
 export type Subdivision = 1 | 2 | 3 | 4;
 
+export interface ClavePatternDef {
+  id: string;
+  label: string;
+  slots: number[];
+  boxLabels: string[];
+}
+
+export const CLAVE_PATTERNS: Record<string, ClavePatternDef> = {
+  '3-2-son': {
+    id: '3-2-son',
+    label: '3-2 Son',
+    slots: [0, 3, 6, 10, 12],
+    boxLabels: ['3·1', '3·2', '3·3', '2·1', '2·2'],
+  },
+  '2-3-son': {
+    id: '2-3-son',
+    label: '2-3 Son',
+    slots: [2, 4, 8, 11, 14],
+    boxLabels: ['2·1', '2·2', '3·1', '3·2', '3·3'],
+  },
+  '3-2-rumba': {
+    id: '3-2-rumba',
+    label: '3-2 Rumba',
+    slots: [0, 3, 7, 10, 12],
+    boxLabels: ['3·1', '3·2', '3·3', '2·1', '2·2'],
+  },
+  '2-3-rumba': {
+    id: '2-3-rumba',
+    label: '2-3 Rumba',
+    slots: [2, 4, 8, 11, 15],
+    boxLabels: ['2·1', '2·2', '3·1', '3·2', '3·3'],
+  },
+  '3-2-bossa': {
+    id: '3-2-bossa',
+    label: '3-2 Bossa',
+    slots: [0, 3, 6, 10, 13],
+    boxLabels: ['3·1', '3·2', '3·3', '2·1', '2·2'],
+  },
+  '2-3-bossa': {
+    id: '2-3-bossa',
+    label: '2-3 Bossa',
+    slots: [2, 5, 8, 11, 14],
+    boxLabels: ['2·1', '2·2', '3·1', '3·2', '3·3'],
+  },
+};
+
 export interface MetronomeConfig {
   bpm: number;
   beatsPerBar: number;
+  beatUnit: number;
   subdivision: Subdivision;
   probability: number;
   sexyClaveMode: boolean;
+  clavePatternId: string;
 }
-
-const SON_CLAVE_EIGHTH_SLOTS = new Set([0, 3, 6, 10, 12]);
 
 export class MetronomeEngine {
   private ctx: AudioContext | null = null;
   private timerId: number | null = null;
   private nextNoteTime = 0;
+  private nextClaveTime = 0;
   private currentStep = 0;
+  private currentEighth = 0;
   private isPlaying = false;
   public clickPack: ClickSoundPack = DefaultClickPack;
 
   public config: MetronomeConfig = {
     bpm: 120,
     beatsPerBar: 4,
+    beatUnit: 4,
     subdivision: 1,
     probability: 100,
     sexyClaveMode: false,
+    clavePatternId: '3-2-son',
   };
 
   public onVisualStep?: (info: {
@@ -34,7 +84,6 @@ export class MetronomeEngine {
     sub: number;
     played: boolean;
     claveSlot: number;
-    isClaveHit: boolean;
   }) => void;
 
   public getContext(): AudioContext {
@@ -48,7 +97,10 @@ export class MetronomeEngine {
     const ctx = this.getContext();
     this.isPlaying = true;
     this.currentStep = 0;
-    this.nextNoteTime = ctx.currentTime + 0.05;
+    this.currentEighth = 0;
+    const startAt = ctx.currentTime + 0.05;
+    this.nextNoteTime = startAt;
+    this.nextClaveTime = startAt;
     this.scheduler();
   }
 
@@ -60,46 +112,78 @@ export class MetronomeEngine {
     }
   }
 
-  private getEffectiveSubdivision(): Subdivision {
-    if (this.config.sexyClaveMode && this.config.subdivision < 2) {
-      return 2;
-    }
-    return this.config.subdivision;
-  }
-
   private scheduler = () => {
     if (!this.isPlaying || !this.ctx) return;
-    while (this.nextNoteTime < this.ctx.currentTime + 0.1) {
-      this.scheduleStep(this.currentStep, this.nextNoteTime);
-      this.advanceStep();
+    const lookahead = this.ctx.currentTime + 0.1;
+
+    while (this.nextNoteTime < lookahead) {
+      this.scheduleStandardStep(this.currentStep, this.nextNoteTime);
+      this.advanceStandardStep();
     }
+
+    if (this.config.sexyClaveMode) {
+      while (this.nextClaveTime < lookahead) {
+        this.scheduleClaveEighth(this.currentEighth, this.nextClaveTime);
+        this.advanceClaveEighth();
+      }
+    }
+
     this.timerId = window.setTimeout(this.scheduler, 25);
   };
 
-  private scheduleStep(step: number, time: number) {
-    const effSub = this.getEffectiveSubdivision();
+  private scheduleClaveEighth(eighthIdx: number, time: number) {
+    const slot = eighthIdx % 16;
+    const pattern = CLAVE_PATTERNS[this.config.clavePatternId] ?? CLAVE_PATTERNS['3-2-son'];
+    const isHit = pattern.slots.includes(slot);
+
+    if (isHit && this.ctx) {
+      const shouldTrigger = Math.random() * 100 < this.config.probability;
+      if (shouldTrigger) {
+        this.clickPack.triggerClick(this.ctx, this.ctx.destination, time, 'clave');
+      }
+      const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000);
+      window.setTimeout(() => {
+        this.onVisualStep?.({
+          beat: -1,
+          sub: -1,
+          played: shouldTrigger,
+          claveSlot: slot,
+        });
+      }, delayMs);
+    }
+  }
+
+  private advanceClaveEighth() {
+    const clampedBpm = Math.min(300, Math.max(1, this.config.bpm));
+    const secondsPerBeat = 60.0 / clampedBpm;
+    this.nextClaveTime += secondsPerBeat / 2;
+    this.currentEighth++;
+  }
+
+  private scheduleStandardStep(step: number, time: number) {
+    const effSub = this.config.subdivision;
     const sub = step % effSub;
     const beat = Math.floor(step / effSub) % this.config.beatsPerBar;
     const isDownbeat = beat === 0 && sub === 0;
 
-    const eighthsPerStep = 2 / effSub;
-    const exactEighth = step * eighthsPerStep;
-    const isEighthBoundary = Number.isInteger(exactEighth);
-    const claveSlot = isEighthBoundary ? exactEighth % 16 : -1;
-    const isClaveHit = isEighthBoundary && SON_CLAVE_EIGHTH_SLOTS.has(claveSlot);
+    if (this.config.sexyClaveMode) {
+      // In SEXY mode: 1x plays pure clave only; >1x layers lower-pitched subdivisions underneath
+      if (effSub > 1 && this.ctx) {
+        const eighthsPerStep = 2 / effSub;
+        const exactEighth = step * eighthsPerStep;
+        const pattern = CLAVE_PATTERNS[this.config.clavePatternId] ?? CLAVE_PATTERNS['3-2-son'];
+        const isClaveSlot =
+          Number.isInteger(exactEighth) && pattern.slots.includes(exactEighth % 16);
 
-    let shouldTrigger = false;
-    let role: ClickRole = 'subdivision';
-
-    if (this.config.sexyClaveMode && [2, 4, 8].includes(this.config.beatsPerBar)) {
-      if (isClaveHit) {
-        shouldTrigger = Math.random() * 100 < this.config.probability;
-        role = 'clave';
+        if (!isClaveSlot && Math.random() * 100 < this.config.probability) {
+          this.clickPack.triggerClick(this.ctx, this.ctx.destination, time, 'subdivision');
+        }
       }
-    } else {
-      shouldTrigger = Math.random() * 100 < this.config.probability;
-      role = isDownbeat ? 'downbeat' : sub === 0 ? 'beat' : 'subdivision';
+      return;
     }
+
+    const shouldTrigger = Math.random() * 100 < this.config.probability;
+    const role: ClickRole = isDownbeat ? 'downbeat' : sub === 0 ? 'beat' : 'subdivision';
 
     if (shouldTrigger && this.ctx) {
       this.clickPack.triggerClick(this.ctx, this.ctx.destination, time, role);
@@ -111,17 +195,15 @@ export class MetronomeEngine {
         beat,
         sub,
         played: shouldTrigger,
-        claveSlot,
-        isClaveHit,
+        claveSlot: -1,
       });
     }, delayMs);
   }
 
-  private advanceStep() {
-    const effSub = this.getEffectiveSubdivision();
+  private advanceStandardStep() {
     const clampedBpm = Math.min(300, Math.max(1, this.config.bpm));
     const secondsPerBeat = 60.0 / clampedBpm;
-    this.nextNoteTime += secondsPerBeat / effSub;
+    this.nextNoteTime += secondsPerBeat / this.config.subdivision;
     this.currentStep++;
   }
 }
