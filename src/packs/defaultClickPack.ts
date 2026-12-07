@@ -10,9 +10,9 @@ function triggerStandardClick(
   const gain = ctx.createGain();
   osc.type = 'triangle';
 
-  const freqMap = { downbeat: 1320, beat: 880, subdivision: 480 };
-  const volMap = { downbeat: 0.5, beat: 0.34, subdivision: 0.15 };
-
+  const freqMap = { downbeat: 1320, beat: 880, subdivision: 620 };
+const volMap = { downbeat: 0.5, beat: 0.34, subdivision: 0.34 };
+  
   osc.frequency.setValueAtTime(freqMap[role], time);
   gain.gain.setValueAtTime(volMap[role], time);
   gain.gain.exponentialRampToValueAtTime(0.001, time + 0.032);
