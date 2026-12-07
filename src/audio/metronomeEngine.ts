@@ -62,10 +62,8 @@ export interface MetronomeConfig {
 export class MetronomeEngine {
   private ctx: AudioContext | null = null;
   private timerId: number | null = null;
-  private nextNoteTime = 0;
-  private nextClaveTime = 0;
+  private nextStepTime = 0;
   private currentStep = 0;
-  private currentEighth = 0;
   private isPlaying = false;
   public clickPack: ClickSoundPack = DefaultClickPack;
 
@@ -97,10 +95,7 @@ export class MetronomeEngine {
     const ctx = this.getContext();
     this.isPlaying = true;
     this.currentStep = 0;
-    this.currentEighth = 0;
-    const startAt = ctx.currentTime + 0.05;
-    this.nextNoteTime = startAt;
-    this.nextClaveTime = startAt;
+    this.nextStepTime = ctx.currentTime + 0.05;
     this.scheduler();
   }
 
@@ -116,80 +111,64 @@ export class MetronomeEngine {
     if (!this.isPlaying || !this.ctx) return;
     const lookahead = this.ctx.currentTime + 0.1;
 
-    while (this.nextNoteTime < lookahead) {
-      this.scheduleStandardStep(this.currentStep, this.nextNoteTime);
-      this.advanceStandardStep();
-    }
-
-    if (this.config.sexyClaveMode) {
-      while (this.nextClaveTime < lookahead) {
-        this.scheduleClaveEighth(this.currentEighth, this.nextClaveTime);
-        this.advanceClaveEighth();
-      }
+    while (this.nextStepTime < lookahead) {
+      this.scheduleStep(this.currentStep, this.nextStepTime);
+      this.advanceStep();
     }
 
     this.timerId = window.setTimeout(this.scheduler, 25);
   };
 
-  private scheduleClaveEighth(eighthIdx: number, time: number) {
-    const slot = eighthIdx % 16;
-    const pattern = CLAVE_PATTERNS[this.config.clavePatternId] ?? CLAVE_PATTERNS['3-2-son'];
-    const isHit = pattern.slots.includes(slot);
-
-    if (isHit && this.ctx) {
-      const shouldTrigger = Math.random() * 100 < this.config.probability;
-      if (shouldTrigger) {
-        this.clickPack.triggerClick(this.ctx, this.ctx.destination, time, 'clave');
-      }
-      const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000);
-      window.setTimeout(() => {
-        this.onVisualStep?.({
-          beat: -1,
-          sub: -1,
-          played: shouldTrigger,
-          claveSlot: slot,
-        });
-      }, delayMs);
-    }
-  }
-
-  private advanceClaveEighth() {
-    const clampedBpm = Math.min(300, Math.max(1, this.config.bpm));
-    const secondsPerBeat = 60.0 / clampedBpm;
-    this.nextClaveTime += secondsPerBeat / 2;
-    this.currentEighth++;
-  }
-
-  private scheduleStandardStep(step: number, time: number) {
-    const effSub = this.config.subdivision;
-    const sub = step % effSub;
-    const beat = Math.floor(step / effSub) % this.config.beatsPerBar;
-    const isDownbeat = beat === 0 && sub === 0;
+  private scheduleStep(step: number, time: number) {
+    if (!this.ctx) return;
 
     if (this.config.sexyClaveMode) {
-      // In SEXY mode: 1x plays pure clave only; >1x layers lower-pitched subdivisions underneath
-      if (effSub > 1 && this.ctx) {
-        const eighthsPerStep = 2 / effSub;
-        const exactEighth = step * eighthsPerStep;
-        const pattern = CLAVE_PATTERNS[this.config.clavePatternId] ?? CLAVE_PATTERNS['3-2-son'];
-        const isClaveSlot =
-          Number.isInteger(exactEighth) && pattern.slots.includes(exactEighth % 16);
+      // Run on an eighth-note base grid (2x) even when UI is set to 1x so clave syncopations always land
+      const effSub = this.config.subdivision === 1 ? 2 : this.config.subdivision;
+      const playBackgroundSub = this.config.subdivision > 1;
+      const pattern = CLAVE_PATTERNS[this.config.clavePatternId] ?? CLAVE_PATTERNS['3-2-son'];
 
-        if (!isClaveSlot && Math.random() * 100 < this.config.probability) {
+      // Map step cleanly into 16-eighth-note cycle without float drift
+      const stepsPerTwoBars = 8 * effSub;
+      const cycleStep = step % stepsPerTwoBars;
+      const isExactEighth = (cycleStep * 2) % effSub === 0;
+      const eighthSlot = isExactEighth ? ((cycleStep * 2) / effSub) % 16 : -1;
+      const isClaveHit = eighthSlot >= 0 && pattern.slots.includes(eighthSlot);
+
+      if (isClaveHit) {
+        const shouldTrigger = Math.random() * 100 < this.config.probability;
+        if (shouldTrigger) {
+          this.clickPack.triggerClick(this.ctx, this.ctx.destination, time, 'clave');
+        }
+        const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000);
+        window.setTimeout(() => {
+          this.onVisualStep?.({
+            beat: -1,
+            sub: -1,
+            played: shouldTrigger,
+            claveSlot: eighthSlot,
+          });
+        }, delayMs);
+      } else if (playBackgroundSub) {
+        if (Math.random() * 100 < this.config.probability) {
           this.clickPack.triggerClick(this.ctx, this.ctx.destination, time, 'subdivision');
         }
       }
       return;
     }
 
+    const effSub = this.config.subdivision;
+    const sub = step % effSub;
+    const beat = Math.floor(step / effSub) % this.config.beatsPerBar;
+    const isDownbeat = beat === 0 && sub === 0;
     const shouldTrigger = Math.random() * 100 < this.config.probability;
     const role: ClickRole = isDownbeat ? 'downbeat' : sub === 0 ? 'beat' : 'subdivision';
 
-    if (shouldTrigger && this.ctx) {
+    if (shouldTrigger) {
       this.clickPack.triggerClick(this.ctx, this.ctx.destination, time, role);
     }
 
-    const delayMs = Math.max(0, (time - this.ctx!.currentTime) * 1000);
+    const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000);
     window.setTimeout(() => {
       this.onVisualStep?.({
         beat,
@@ -200,10 +179,14 @@ export class MetronomeEngine {
     }, delayMs);
   }
 
-  private advanceStandardStep() {
+  private advanceStep() {
     const clampedBpm = Math.min(300, Math.max(1, this.config.bpm));
     const secondsPerBeat = 60.0 / clampedBpm;
-    this.nextNoteTime += secondsPerBeat / this.config.subdivision;
+    const effSub =
+      this.config.sexyClaveMode && this.config.subdivision === 1
+        ? 2
+        : this.config.subdivision;
+    this.nextStepTime += secondsPerBeat / effSub;
     this.currentStep++;
   }
 }
