@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { MetronomeEngine, Subdivision } from './audio/metronomeEngine';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CLAVE_PATTERNS, MetronomeEngine, Subdivision } from './audio/metronomeEngine';
 import { PolyDroneSynth } from './audio/polyDroneSynth';
 import { CLICK_PACKS } from './packs/defaultClickPack';
 import { DRONE_PACKS } from './packs/synthDronePacks';
@@ -8,7 +8,8 @@ import { PianoKeyboard } from './components/PianoKeyboard';
 import './styles/skins.css';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const CLAVE_INDICES = [0, 3, 6, 10, 12];
+const QUARTER_PRESETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12];
+const EIGHTH_PRESETS = [3, 5, 6, 7, 9, 11, 12];
 
 function midiLabel(midi: number): string {
   const note = NOTE_NAMES[midi % 12];
@@ -28,9 +29,13 @@ export default function App() {
   const [bpm, setBpm] = useState(120);
   const [bpmDraft, setBpmDraft] = useState('120');
   const [beatsPerBar, setBeatsPerBar] = useState(4);
+  const [beatUnit, setBeatUnit] = useState(4);
+  const [customTimeSig, setCustomTimeSig] = useState(false);
+
   const [subdivision, setSubdivision] = useState<Subdivision>(1);
   const [probability, setProbability] = useState(100);
   const [clickPackId, setClickPackId] = useState('rosewood');
+  const [clavePatternId, setClavePatternId] = useState('3-2-son');
 
   const [activeBeat, setActiveBeat] = useState(-1);
   const [activeClaveSlot, setActiveClaveSlot] = useState(-1);
@@ -43,6 +48,8 @@ export default function App() {
   const [addFifth, setAddFifth] = useState(false);
   const [droneVolume, setDroneVolume] = useState(0.45);
   const [droneMuted, setDroneMuted] = useState(false);
+
+  const activeClavePattern = CLAVE_PATTERNS[clavePatternId] ?? CLAVE_PATTERNS['3-2-son'];
 
   const updateBpm = (next: number) => {
     const clamped = Math.min(300, Math.max(1, Math.round(next)));
@@ -59,10 +66,43 @@ export default function App() {
     updateBpm(parsed);
   };
 
+  const togglePlay = useCallback(() => {
+    if (!engineRef.current) return;
+    setPlaying((prev) => {
+      if (prev) {
+        engineRef.current?.stop();
+        setActiveBeat(-1);
+        setActiveClaveSlot(-1);
+      } else {
+        engineRef.current?.start();
+      }
+      return !prev;
+    });
+  }, []);
+
+  // Global Spacebar Start/Stop (ignores text inputs & prevents page scroll/double-clicks)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' && (target as HTMLInputElement).type === 'text') return;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      e.preventDefault();
+      if (tag === 'BUTTON') {
+        (target as HTMLButtonElement).blur();
+      }
+      togglePlay();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [togglePlay]);
+
   useEffect(() => {
     const engine = new MetronomeEngine();
     engine.onVisualStep = ({ beat, sub, played, claveSlot }) => {
-      if (sub === 0) {
+      if (sub === 0 && beat >= 0) {
         setActiveBeat(beat);
         setLastPlayed(played);
       }
@@ -79,11 +119,13 @@ export default function App() {
     engineRef.current.config = {
       bpm,
       beatsPerBar,
+      beatUnit,
       subdivision,
       probability,
       sexyClaveMode: isClaveTheme,
+      clavePatternId,
     };
-  }, [bpm, beatsPerBar, subdivision, probability, isClaveTheme]);
+  }, [bpm, beatsPerBar, beatUnit, subdivision, probability, isClaveTheme, clavePatternId]);
 
   const ensureDrone = () => {
     if (!engineRef.current) return null;
@@ -105,8 +147,13 @@ export default function App() {
     if (!nextTheme) return;
     setThemeId(nextId);
 
-    if (nextTheme.rhythmMode === 'clave' && ![2, 4, 8].includes(beatsPerBar)) {
-      setBeatsPerBar(4);
+    if (nextTheme.rhythmMode === 'clave') {
+      setClavePatternId('3-2-son');
+      setCustomTimeSig(false);
+      if (beatUnit !== 4 || ![2, 4, 8].includes(beatsPerBar)) {
+        setBeatsPerBar(4);
+        setBeatUnit(4);
+      }
     }
     if (nextTheme.defaultClickPackId && CLICK_PACKS[nextTheme.defaultClickPackId]) {
       handleClickPackChange(nextTheme.defaultClickPackId);
@@ -115,18 +162,6 @@ export default function App() {
       setDronePackId(nextTheme.defaultDronePackId);
       ensureDrone()?.setPack(DRONE_PACKS[nextTheme.defaultDronePackId]);
     }
-  };
-
-  const togglePlay = () => {
-    if (!engineRef.current) return;
-    if (playing) {
-      engineRef.current.stop();
-      setActiveBeat(-1);
-      setActiveClaveSlot(-1);
-    } else {
-      engineRef.current.start();
-    }
-    setPlaying(!playing);
   };
 
   const handleToggleMidi = (midi: number) => {
@@ -144,6 +179,21 @@ export default function App() {
     const clamped = Math.min(460, Math.max(400, nextA4));
     setA4(clamped);
     ensureDrone()?.setA4(clamped);
+  };
+
+  const handleTimeSigPresetChange = (val: string) => {
+    if (val === 'custom') {
+      setCustomTimeSig(true);
+      return;
+    }
+    const [numStr, denStr] = val.split('/');
+    const num = Number(numStr);
+    const den = Number(denStr);
+    setBeatsPerBar(num);
+    setBeatUnit(den);
+    if (isClaveTheme && (den !== 4 || ![2, 4, 8].includes(num))) {
+      setThemeId('rams');
+    }
   };
 
   return (
@@ -199,7 +249,7 @@ export default function App() {
         {/* Beat or Clave Visualizer Strip */}
         {isClaveTheme ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, marginBottom: '1.25rem' }}>
-            {CLAVE_INDICES.map((slot, idx) => {
+            {activeClavePattern.slots.map((slot, idx) => {
               const isCurrent = activeClaveSlot === slot;
               return (
                 <div
@@ -218,15 +268,15 @@ export default function App() {
                     color: isCurrent ? 'var(--accent-contrast)' : 'var(--text-muted)',
                   }}
                 >
-                  {idx < 3 ? `3·${idx + 1}` : `2·${idx - 2}`}
+                  {activeClavePattern.boxLabels[idx]}
                 </div>
               );
             })}
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${beatsPerBar}, 1fr)`, gap: 6, marginBottom: '1.25rem' }}>
-            {Array.from({ length: beatsPerBar }).map((_, i) => {
-              const isCurrent = activeBeat === i;
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(beatsPerBar, 16)}, 1fr)`, gap: 4, marginBottom: '1.25rem' }}>
+            {Array.from({ length: Math.min(beatsPerBar, 16) }).map((_, i) => {
+              const isCurrent = activeBeat % Math.min(beatsPerBar, 16) === i;
               return (
                 <div
                   key={i}
@@ -301,7 +351,7 @@ export default function App() {
               +
             </button>
           </div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)', margin: '4px 0 8px' }}>CLICK NUMBER TO TYPE BPM (1 – 300)</div>
+          <div style={{ fontSize: 10, color: 'var(--text-muted)', margin: '4px 0 8px' }}>CLICK NUMBER TO TYPE BPM · SPACE TO PLAY/STOP</div>
           <input
             type="range"
             min={1}
@@ -312,34 +362,67 @@ export default function App() {
           />
         </div>
 
-        {/* Time Sig, Subdivision, and (in SEXY mode) Clave Voice */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: isClaveTheme ? '1fr 1fr 1fr' : '1fr 1fr',
-            gap: 8,
-            marginBottom: '1rem',
-            fontSize: 11,
-          }}
-        >
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {/* Time Sig & Subdivision Row */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: isClaveTheme ? '0.75rem' : '1rem', fontSize: 11 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ color: 'var(--text-muted)' }}>TIME SIG</span>
-            <select
-              value={beatsPerBar}
-              onChange={(e) => {
-                const val = Number(e.target.value);
-                setBeatsPerBar(val);
-                if (isClaveTheme && ![2, 4, 8].includes(val)) {
-                  setThemeId('rams');
-                }
-              }}
-              style={{ padding: '6px', fontFamily: 'inherit', background: 'var(--bg-well)', color: 'inherit', border: '1px solid var(--border-color)' }}
-            >
-              {(isClaveTheme ? [2, 4, 8] : [2, 3, 4, 5, 6, 7, 8, 9, 12]).map((n) => (
-                <option key={n} value={n}>{n}/4</option>
-              ))}
-            </select>
-          </label>
+            {customTimeSig && !isClaveTheme ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={32}
+                  value={beatsPerBar}
+                  onChange={(e) => setBeatsPerBar(Math.min(32, Math.max(1, Number(e.target.value) || 1)))}
+                  style={{ width: '100%', padding: '5px', fontFamily: 'inherit', textAlign: 'center', background: 'var(--bg-well)', color: 'inherit', border: '1px solid var(--border-color)' }}
+                />
+                <span>/</span>
+                <select
+                  value={beatUnit}
+                  onChange={(e) => setBeatUnit(Number(e.target.value))}
+                  style={{ width: '100%', padding: '5px', fontFamily: 'inherit', background: 'var(--bg-well)', color: 'inherit', border: '1px solid var(--border-color)' }}
+                >
+                  {[2, 4, 8, 16].map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  title="Back to presets"
+                  onClick={() => setCustomTimeSig(false)}
+                  style={{ padding: '5px 7px', fontFamily: 'inherit', cursor: 'pointer', border: '1px solid var(--border-color)', background: 'var(--bg-well)', color: 'inherit' }}
+                >
+                  ×
+                </button>
+              </div>
+            ) : (
+              <select
+                value={`${beatsPerBar}/${beatUnit}`}
+                onChange={(e) => handleTimeSigPresetChange(e.target.value)}
+                style={{ padding: '6px', fontFamily: 'inherit', background: 'var(--bg-well)', color: 'inherit', border: '1px solid var(--border-color)' }}
+              >
+                {isClaveTheme ? (
+                  [2, 4, 8].map((n) => (
+                    <option key={`${n}/4`} value={`${n}/4`}>{n}/4</option>
+                  ))
+                ) : (
+                  <>
+                    <optgroup label="Quarter (x/4)">
+                      {QUARTER_PRESETS.map((n) => (
+                        <option key={`${n}/4`} value={`${n}/4`}>{n}/4</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Eighth (x/8)">
+                      {EIGHTH_PRESETS.map((n) => (
+                        <option key={`${n}/8`} value={`${n}/8`}>{n}/8</option>
+                      ))}
+                    </optgroup>
+                    <option value="custom">Custom...</option>
+                  </>
+                )}
+              </select>
+            )}
+          </div>
 
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ color: 'var(--text-muted)' }}>SUBDIV</span>
@@ -348,14 +431,30 @@ export default function App() {
               onChange={(e) => setSubdivision(Number(e.target.value) as Subdivision)}
               style={{ padding: '6px', fontFamily: 'inherit', background: 'var(--bg-well)', color: 'inherit', border: '1px solid var(--border-color)' }}
             >
-              <option value={1}>1/4 (1x)</option>
-              <option value={2}>1/8 (2x)</option>
-              <option value={3}>Triplet (3x)</option>
-              <option value={4}>1/16 (4x)</option>
+              <option value={1}>{isClaveTheme ? 'Clave Only (1x)' : beatUnit === 8 ? '1/8 (1x)' : '1/4 (1x)'}</option>
+              <option value={2}>{isClaveTheme ? '+ 1/8 Pulse (2x)' : beatUnit === 8 ? '1/16 (2x)' : '1/8 (2x)'}</option>
+              <option value={3}>{isClaveTheme ? '+ Triplet (3x)' : 'Triplet (3x)'}</option>
+              <option value={4}>{isClaveTheme ? '+ 1/16 Pulse (4x)' : beatUnit === 8 ? '1/32 (4x)' : '1/16 (4x)'}</option>
             </select>
           </label>
+        </div>
 
-          {isClaveTheme && (
+        {/* SEXY Mode Clave Pattern & Clave Sound Row */}
+        {isClaveTheme && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: '1rem', fontSize: 11 }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ color: 'var(--text-muted)' }}>CLAVE PATTERN</span>
+              <select
+                value={clavePatternId}
+                onChange={(e) => setClavePatternId(e.target.value)}
+                style={{ padding: '6px', fontFamily: 'inherit', background: 'var(--bg-well)', color: 'inherit', border: '1px solid var(--border-color)' }}
+              >
+                {Object.values(CLAVE_PATTERNS).map((pat) => (
+                  <option key={pat.id} value={pat.id}>{pat.label}</option>
+                ))}
+              </select>
+            </label>
+
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ color: 'var(--text-muted)' }}>CLAVE SOUND</span>
               <select
@@ -368,8 +467,8 @@ export default function App() {
                 ))}
               </select>
             </label>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Beat Randomizer Probability */}
         <div style={{ marginBottom: '1.25rem', fontSize: 11 }}>
