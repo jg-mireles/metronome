@@ -10,17 +10,17 @@ function triggerStandardClick(
   const gain = ctx.createGain();
   osc.type = 'triangle';
 
-  const freqMap = { downbeat: 1320, beat: 880, subdivision: 660 };
-  const volMap = { downbeat: 0.5, beat: 0.34, subdivision: 0.16 };
+  const freqMap = { downbeat: 1320, beat: 880, subdivision: 480 };
+  const volMap = { downbeat: 0.5, beat: 0.34, subdivision: 0.15 };
 
   osc.frequency.setValueAtTime(freqMap[role], time);
   gain.gain.setValueAtTime(volMap[role], time);
-  gain.gain.exponentialRampToValueAtTime(0.001, time + 0.035);
+  gain.gain.exponentialRampToValueAtTime(0.001, time + 0.032);
 
   osc.connect(gain);
   gain.connect(destination);
   osc.start(time);
-  osc.stop(time + 0.05);
+  osc.stop(time + 0.045);
 }
 
 // Option 1: Warm Rosewood Clave (1180 Hz -> 920 Hz + hollow overtone)
@@ -43,7 +43,7 @@ export const RosewoodClavePack: ClickSoundPack = {
     overtone.frequency.setValueAtTime(2360, time);
     overtone.frequency.exponentialRampToValueAtTime(1840, time + 0.015);
 
-    gain.gain.setValueAtTime(0.6, time);
+    gain.gain.setValueAtTime(0.62, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.036);
 
     overtoneGain.gain.setValueAtTime(0.22, time);
@@ -107,7 +107,6 @@ export const AcousticStickPack: ClickSoundPack = {
     gain.gain.setValueAtTime(0.55, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + 0.032);
 
-    // Short 12ms filtered noise transient for hardwood stick attack
     const bufferSize = Math.floor(ctx.sampleRate * 0.015);
     const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
